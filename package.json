@@ -1,0 +1,4 @@
+{"name":"stock-ai-ios","version":"1.0.0","private":true,"description":"Stock AI — Guardian (iPhone PWA / Capacitor shell). Paper trading only.",
+ "scripts":{"refresh":"./refresh_data.sh","www":"./build_www.sh","serve":"python3 -m http.server 8765","sync":"npm run www && npx cap sync ios","open":"npx cap open ios"},
+ "dependencies":{"@capacitor/core":"^6.0.0","@capacitor/ios":"^6.0.0","@capacitor/haptics":"^6.0.0"},
+ "devDependencies":{"@capacitor/cli":"^6.0.0"}}

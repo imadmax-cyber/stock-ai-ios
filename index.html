@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stock AI">
+<meta name="theme-color" content="#070b18">
+<meta name="format-detection" content="telephone=no">
+<title>Stock AI — Guardian</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#efe1b4"/><stop offset=".5" stop-color="#c9a85c"/><stop offset="1" stop-color="#8a6f2e"/></linearGradient>
+<symbol id="crest" viewBox="0 0 512 512"><g fill="none" stroke="url(#gg)" stroke-linecap="round" stroke-linejoin="round"><path d="M256 78 L378 118 V252 C378 332 322 390 256 428 C190 390 134 332 134 252 V118 Z" stroke-width="22"/><path d="M200 270 L240 226 L270 256 L318 192 M298 192 H318 V212" stroke-width="24"/><path d="M110 150 C70 210 74 300 120 360 M402 150 C442 210 438 300 392 360" stroke-width="12" opacity=".55"/></g></symbol>
+</defs></svg>
+
+<div id="app">
+  <div id="ptr"><div class="ptr-ring"></div></div>
+  <header id="top">
+    <div class="brand"><svg class="crest"><use href="#crest"/></svg>
+      <div><div class="eyebrow">venture world guarded by</div><h1>Stock&nbsp;AI</h1></div></div>
+    <button id="livechip" class="chip" aria-label="Data status"><i class="dot"></i><span>…</span></button>
+  </header>
+  <main id="view"></main>
+  <nav id="tabs">
+    <button data-tab="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Today</span></button>
+    <button data-tab="watch"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Watchlist</span></button>
+    <button data-tab="port"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9M16 5h4v4"/></svg><span>Portfolio</span></button>
+    <button data-tab="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg><span>About</span></button>
+  </nav>
+  <section id="detail" aria-hidden="true"></section>
+  <div id="toast"></div>
+</div>
+<script src="vendor/lightweight-charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

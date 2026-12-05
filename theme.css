@@ -1,0 +1,32 @@
+/* ===== THEME — change colours/fonts here only. Everything else reads these variables. ===== */
+/* Royal dark-blue luxury: deep navy grounds, silver-white type, soft champagne-gold accent. */
+:root{
+  --bg:#070b18;            /* page background: midnight navy */
+  --bg-2:#0c1428;          /* raised surfaces */
+  --card:rgba(16,28,58,.58);/* glass card fill */
+  --card-solid:#101c3a;
+  --line:rgba(196,214,255,.14);/* hairlines */
+  --line-strong:rgba(196,214,255,.32);
+  --gold:#c9a85c;          /* champagne-gold accent (sits cleanly on royal blue) */
+  --gold-hi:#efe1b4;       /* gold highlight / ice-silver gold */
+  --gold-lo:#8a6f2e;       /* gold shadow */
+  --ice:#b8c9ef;           /* ice-blue secondary accent */
+  --txt:#f4f7ff;           /* primary text: cool silver-white */
+  --mut:#9aabd0;           /* secondary text */
+  --dim:#6677a3;
+  --up:#4fd18b;            /* gains */
+  --down:#ef6a5e;          /* losses */
+  --warn:#e8b04a;
+  --font-display:"Iowan Old Style","Palatino Linotype",Palatino,"Baskerville","Hoefler Text",Georgia,serif;
+  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  --radius:20px;
+  --glass-blur:blur(22px) saturate(160%);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --gold-grad:linear-gradient(135deg,var(--gold-hi),var(--gold) 45%,var(--gold-lo));
+  /* chart colours are read from here by app.js */
+  --chart-line:#efe1b4;
+  --chart-area-top:rgba(184,201,239,.38);
+  --chart-area-bottom:rgba(12,20,40,0);
+  --chart-grid:rgba(184,201,239,.08);
+  --chart-cross:#efe1b4;
+}

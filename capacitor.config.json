@@ -1,0 +1,3 @@
+{"appId":"com.castellion.stockai","appName":"Stock AI","webDir":"www","bundledWebRuntime":false,
+ "ios":{"contentInset":"always","backgroundColor":"#070b18","limitsNavigationsToAppBoundDomains":false},
+ "server":{"iosScheme":"https"}}
