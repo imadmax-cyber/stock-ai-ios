@@ -13,9 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 fetch_quotes.py
+      - run: python3 publish_api.py
       - name: publish to the quotes branch (single force-pushed commit, no history growth)
         run: |
-          mkdir /tmp/q && cp quotes.json /tmp/q/ && cd /tmp/q
+          mkdir /tmp/q && cp quotes.json /tmp/q/ && mkdir -p /tmp/q/api/v1 && cp -r api/v1/. /tmp/q/api/v1/ && cp API.md /tmp/q/API.md
+          cd /tmp/q
           git init -q -b quotes && git config user.name quotes-bot && git config user.email quotes-bot@users.noreply.github.com
-          git add quotes.json && git commit -qm "quotes $(date -u +%FT%TZ)"
+          git add quotes.json api API.md && git commit -qm "quotes $(date -u +%FT%TZ)"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" quotes
