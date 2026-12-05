@@ -2,3 +2,4 @@ www/
 node_modules/
 .DS_Store
 screenshots/
+quotes.json
