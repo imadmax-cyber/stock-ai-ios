@@ -1,3 +1,4 @@
+if (!Array.prototype.at) Array.prototype.at = function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i] };
 /* Stock AI — Guardian (iPhone PWA). Paper trading only. Not financial advice. */
 (() => {
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -367,7 +368,7 @@ $('#detail').addEventListener('touchend', e => { if (sx != null && e.changedTouc
   skeleton(); setChip();
   try { await loadSnap(true) } catch (e) { $('#view').innerHTML = '<div class="card">Could not load data. Open the app once while online.</div>'; return }
   await new Promise(r => setTimeout(r, 450)); window.SAIapp = { S, render, openDetail, closeDetail, price, chg, pickOf, openOf, watchSet, saveWatch, tap, toast, usd, pct, cls, esc, spark, item, when, marketOpen, paintLive, pollLive, setChip }; await SAI.init(); render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !/StockAIAndroid/.test(navigator.userAgent)) navigator.serviceWorker.register('sw.js').catch(() => {});
   pollLive();
   setInterval(() => { if (!document.hidden) pollLive() }, 15000);
   setInterval(async () => { if (document.hidden) return; if (await loadSnap(true) && !S.detailT) render(false) }, 120000);
