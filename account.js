@@ -8,7 +8,10 @@ const A = () => window.SAIapp, F = () => SAI.fmt;
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }, del: k => { try { localStorage.removeItem(k) } catch {} } };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const users = () => LS.get('sai.users', {}), saveUsers = u => LS.set('sai.users', u);
-const me = () => { const e = LS.get('sai.session', null); return e && users()[e] ? { email: e, ...users()[e] } : null };
+const C = window.SAI_CORE;
+const sess = () => { const v = LS.get('sai.session', null); return typeof v === 'string' ? { e: v, v: 0 } : v };
+const me = () => { const s_ = sess(), u = s_ && users()[s_.e]; return u && (u.sv || 0) === s_.v ? { email: s_.e, ...u } : null };
+const startSession = e => LS.set('sai.session', { e, v: users()[e]?.sv || 0 });
 const prefs = () => ({ hide: false, cover: true, ...LS.get('sai.prefs', {}) });
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function hash(pw, salt) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']); return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 150000 }, k, 256)) }
@@ -23,15 +26,9 @@ const mascot = (w = 96) => `<svg class="mascot" width="${w}" height="${w}"><use 
 
 /* ---------- paper portfolio ---------- */
 const pfKey = () => 'sai.pf.' + me()?.id;
-const pf = () => LS.get(pfKey(), { cash: 10000, dep: 10000, pos: {}, orders: [] });
-function pfValue(p) { let v = 0; for (const [s, x] of Object.entries(p.pos)) v += x.q * (SAI.price(s) ?? x.c); return v }
-function trade(sym, side, amt) {
-  const p = pf(), px = SAI.price(sym), a = +amt; if (!px) return 'No price available yet.'; if (!(a > 0)) return 'Enter an amount.';
-  const q = a / px, x = p.pos[sym] || { q: 0, c: 0 };
-  if (side === 'buy') { if (a > p.cash + 1e-9) return 'Not enough paper cash.'; p.cash -= a; p.pos[sym] = { q: x.q + q, c: (x.q * x.c + a) / (x.q + q) } }
-  else { if (q > x.q + 1e-9) return 'You do not hold that much.'; p.cash += a; x.q -= q; if (x.q < 1e-9) delete p.pos[sym]; else p.pos[sym] = x }
-  p.orders.unshift({ t: Date.now(), sym, side, q, p: px, amt: a }); p.orders = p.orders.slice(0, 50); LS.set(pfKey(), p); return null;
-}
+const pf = () => LS.get(pfKey(), C.newPf());
+const pfValue = p => C.value(p, SAI.price);
+function trade(sym, side, amt) { const r = C.trade(pf(), sym, side, amt, SAI.price(sym)); if (!r.err) LS.set(pfKey(), r.pf); return r.err }
 function tradeCard(sym) {
   const u = me(), p = u && pf(), x = p?.pos[sym], a = SAI.asset(sym);
   return `<div class="card rise" style="--i:3"><div class="row"><b class="serif" style="font-size:17px">Trade</b><span class="paperbadge">◆ Paper trading · simulated</span></div>
@@ -41,7 +38,7 @@ function tradeCard(sym) {
 function tradeSheet(sym, side) {
   const u = me(); if (!u) { closeSheet(); A().S.tab = 'prof'; A().closeDetail(); $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === 'prof')); A().render(); return toast('Sign in to paper trade') }
   const a = SAI.asset(sym), p = pf(), x = p.pos[sym], max = side === 'buy' ? p.cash : (x ? x.q * a.p : 0), closed = a.kind === 'stock';
-  const d = sheet(`<div class="paperbadge" style="margin-bottom:8px">◆ Paper trading · simulated — no real money, no broker</div><h3 class="serif">${side === 'buy' ? 'Buy' : 'Sell'} ${sym}</h3>
+  const d = sheet(`<div class="paperbadge" style="margin:0 34px 8px 0;display:inline-block;white-space:normal">◆ Paper trading · simulated — no real money, no broker</div><h3 class="serif">${side === 'buy' ? 'Buy' : 'Sell'} ${sym}</h3>
    <div class="note">Fills instantly at the last price shown (${F().usd(a.p)}).${closed ? ' US stock quotes are delayed or last close — fills at that price.' : ''}</div>
    <label class="lab">Amount (USD)</label><input class="in" id="tamt" inputmode="decimal" placeholder="0.00" autocomplete="off"><div class="tf" style="margin:8px 0">${[25, 50, 100].map(k => `<button data-tpct="${k}">${k === 100 ? 'Max' : k + '%'}</button>`).join('')}</div>
    <div class="note" id="tprev">Available: ${F().usd(max)}</div><div class="err" id="terr"></div><button class="btn gold" id="tgo">Confirm paper ${side}</button>`);
@@ -87,20 +84,20 @@ async function authAct(a) {
   const val = id => ($('#' + id)?.value || '').trim(), U = users(), e = val('aemail').toLowerCase(), rerender = () => A().render(false);
   if (a === 'cancel') { pend = null; return rerender() }
   if (a === 'signup') {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { msg = 'Enter a valid email.'; return rerender() } if ($('#apw').value.length < 8) { msg = 'Password must be 8+ characters.'; return rerender() } if (U[e]) { msg = 'That email already has an account on this device.'; return rerender() }
+    if (!C.validEmail(e)) { msg = 'Enter a valid email.'; return rerender() } if ($('#apw').value.length < 8) { msg = 'Password must be 8+ characters.'; return rerender() } if (U[e]) { msg = 'That email already has an account on this device.'; return rerender() }
     const salt = crypto.getRandomValues(new Uint8Array(16)); U[e] = { id: b64(crypto.getRandomValues(new Uint8Array(9))).replace(/[^a-z0-9]/gi, 'x'), name: val('aname') || e.split('@')[0], salt: b64(salt), hash: await hash($('#apw').value, salt), verified: false, created: Date.now() }; saveUsers(U);
     pend = { email: e, code: code6(), purpose: 'verify' }; return rerender();
   }
   if (a === 'signin') {
     const u = U[e]; if (!u || await hash($('#apw').value, unb64(u.salt)) !== u.hash) { msg = 'Wrong email or password.'; return rerender() }
-    if (!u.verified) { pend = { email: e, code: code6(), purpose: 'verify' }; return rerender() } LS.set('sai.session', e); toast('Signed in'); return rerender();
+    if (!u.verified) { pend = { email: e, code: code6(), purpose: 'verify' }; return rerender() } startSession(e); toast('Signed in'); return rerender();
   }
   if (a === 'forgot') { if (!U[e]) { msg = 'Enter your account email above first.'; return rerender() } pend = { email: e, code: code6(), purpose: 'reset' }; return rerender() }
   if (a === 'resend') { pend.code = code6(); return rerender() }
   if (a === 'finish') {
     if (val('acode') !== pend.code) { msg = 'Wrong code.'; return rerender() } const u = U[pend.email];
     if (pend.purpose === 'reset') { const n = $('#anew').value; if (n.length < 8) { msg = 'New password must be 8+ characters.'; return rerender() } const s = crypto.getRandomValues(new Uint8Array(16)); u.salt = b64(s); u.hash = await hash(n, s); saveUsers(U); toast('Password updated — sign in'); pend = null; authMode = 'in'; return rerender() }
-    u.verified = true; saveUsers(U); LS.set('sai.session', pend.email); pend = null; toast('Email verified — welcome'); return rerender();
+    u.verified = true; saveUsers(U); startSession(pend.email); pend = null; toast('Email verified — welcome'); return rerender();
   }
 }
 
@@ -111,7 +108,7 @@ function profView(about) {
   const pr = prefs();
   return `<div class="card gold facet rise" style="text-align:center">${mascot(92)}<h3 class="serif" style="font-size:24px;margin:4px 0">${esc(u.name)}</h3><div class="mut">${esc(u.email)}</div><div style="margin-top:8px"><span class="badge">${u.verified ? '✓ Email verified (demo)' : 'Unverified'}</span> <span class="badge">Explorer</span></div><div class="note">Member since ${new Date(u.created).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · on-device account</div></div>
   <div class="card rise" style="--i:1"><div class="row"><div><b class="serif" style="font-size:17px">◆ Membership</b><div class="note" style="margin:2px 0 0">Guardian Crest tiers — demo, UI only</div></div><button class="btn gold sm" data-sheet="member">View</button></div></div>
-  <h2>Account</h2><div class="card rise" style="--i:2"><button class="btn ghost" data-sheet="chpw">Change password</button><button class="btn ghost" data-act2="signout">Sign out</button><button class="btn danger" data-sheet="delacct">Delete account &amp; all local data…</button></div>
+  <h2>Account</h2><div class="card rise" style="--i:2"><button class="btn ghost" data-sheet="edit">Edit profile</button><button class="btn ghost" data-sheet="security">Security &amp; app lock</button><button class="btn ghost" data-act2="signout">Sign out</button><button class="btn danger" data-sheet="delacct">Delete account &amp; all local data…</button></div>
   <h2>Privacy</h2><div class="card rise" style="--i:3">${privacyRows(true)}</div>
   <h2>Real-money &amp; publishing</h2><div class="card rise" style="--i:4"><div class="row"><span>Real-money trading</span><button class="btn ghost sm" disabled>Pending compliance</button></div><div class="row" style="margin-top:8px"><span>Store publishing</span><button class="btn ghost sm" disabled>Pending compliance</button></div><div class="note">Disabled by flag (<code>COMPLIANCE</code> in account.js). The app is paper-only until legal review.</div></div>
   <h2>About</h2>${gcv()}${about()}`;
@@ -128,6 +125,55 @@ function exportData() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })); a.download = 'stock-ai-my-data.json'; document.body.appendChild(a); a.click(); a.remove(); toast('Exported to your downloads');
 }
 const wipe = (all, email) => { if (email) { const U = users(), u = U[email]; if (u) { LS.del('sai.pf.' + u.id); delete U[email]; saveUsers(U) } LS.del('sai.session') } if (all) Object.keys(localStorage).filter(k => k.startsWith('sai.')).forEach(k => LS.del(k)); location.reload() };
+/* ---------- edit profile / security / app lock ---------- */
+function editSheet() {
+  const u = me(); let pc = null;
+  const d = sheet(`<h3 class="serif">Edit profile</h3>${field('ename', 'Name', 'text', 'name')}${field('eemail', 'Email', 'email', 'email')}<div id="ecode"></div><div class="err" id="eerr"></div><button class="btn gold" id="ego">Save</button>`);
+  $('#ename', d).value = u.name; $('#eemail', d).value = u.email;
+  $('#ego', d).onclick = () => {
+    const U = users(), n = $('#ename', d).value.trim(), e = $('#eemail', d).value.trim().toLowerCase(), err = $('#eerr', d);
+    if (!n) return err.textContent = 'Name cannot be empty.'; if (!C.validEmail(e)) return err.textContent = 'Enter a valid email.';
+    if (e !== u.email) {
+      if (U[e]) return err.textContent = 'That email already has an account on this device.';
+      if (!pc || pc.e !== e) { pc = { e, code: C.code6() }; $('#ecode', d).innerHTML = demoBanner(pc.code) + field('ecv', 'Code sent to the new email', 'text', 'one-time-code'); return err.textContent = 'Enter the code to confirm the new email.' }
+      if ($('#ecv', d).value.trim() !== pc.code) return err.textContent = 'Wrong code.';
+      U[e] = { ...U[u.email], name: n }; delete U[u.email]; saveUsers(U); startSession(e);
+    } else { U[u.email].name = n; saveUsers(U) }
+    closeSheet(); toast('Profile saved'); A().render(false);
+  };
+}
+const lockCfg = () => LS.get('sai.lock', null);
+function securitySheet() {
+  const L = lockCfg();
+  const d = sheet(`<h3 class="serif">Security</h3><button class="btn ghost" data-sheet="chpw">Change password</button><button class="btn ghost" id="sall">Sign out of all sessions</button><div class="note">Ends every session for this account (all tabs and the installed app on this device). Accounts are on-device only, so there are no other devices to sign out.</div>
+  <h2>App lock</h2>${L ? `<div class="note">Passcode lock is <b>on</b>. The app locks on launch and after 60 s in the background.</div><button class="btn danger" id="loff">Turn off passcode</button>` : `${field('pin1', 'New passcode (4–6 digits)', 'password', 'off')}${field('pin2', 'Repeat passcode', 'password', 'off')}<div class="err" id="perr"></div><button class="btn gold" id="lon">Turn on passcode lock</button>`}
+  <div class="note">Face ID: in the native iOS build this can use a biometric plugin (e.g. a Capacitor biometric-auth plugin + NSFaceIDUsageDescription, already in Info.plist). The web app uses this passcode.</div>`);
+  $('#sall', d).onclick = () => { const U = users(), u = me(); U[u.email].sv = (U[u.email].sv || 0) + 1; saveUsers(U); closeSheet(); toast('Signed out of all sessions'); A().render(false) };
+  if (L) $('#loff', d).onclick = () => { LS.del('sai.lock'); closeSheet(); toast('Passcode lock off') };
+  else { $$('#pin1,#pin2', d).forEach(i => i.setAttribute('inputmode', 'numeric')); $('#lon', d).onclick = async () => { const a = $('#pin1', d).value, b = $('#pin2', d).value; if (!C.validPin(a)) return $('#perr', d).textContent = 'Use 4 to 6 digits.'; if (a !== b) return $('#perr', d).textContent = 'Passcodes do not match.'; const s_ = crypto.getRandomValues(new Uint8Array(16)); LS.set('sai.lock', { salt: C.b64(s_), hash: await C.hash(a, s_, 50000), len: a.length }); closeSheet(); toast('Passcode lock on') } }
+}
+let pinBuf = '', hiddenAt = 0;
+function showLock() {
+  const L = lockCfg(); if (!L || $('#lock')) return; pinBuf = '';
+  const d = document.createElement('div'); d.id = 'lock'; d.innerHTML = `${mascot(90)}<div class="eyebrow" style="margin-top:6px">venture world guarded by</div><h1 style="font-size:30px;margin:4px 0 14px">Stock&nbsp;AI</h1><div class="pdots">${'<i></i>'.repeat(L.len)}</div><div class="err" id="lerr"></div>
+   <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-pin="${k}">${k}</button>`).join('')}</div><button class="btn link" data-sheet="clearall" id="lforgot">Forgot passcode? Clear all data</button>`;
+  $('#app').appendChild(d);
+}
+async function pinKey(k) {
+  const L = lockCfg(), d = $('#lock'); if (!L || !d) return; pinBuf = k === '⌫' ? pinBuf.slice(0, -1) : (pinBuf + k).slice(0, L.len); A().tap();
+  $$('.pdots i', d).forEach((i, n) => i.classList.toggle('on', n < pinBuf.length));
+  if (pinBuf.length === L.len) { const ok = await C.hash(pinBuf, C.unb64(L.salt), 50000) === L.hash; if (ok) { d.remove(); toast('Unlocked') } else { pinBuf = ''; $('#lerr', d).textContent = 'Wrong passcode'; $$('.pdots i', d).forEach(i => i.classList.remove('on')); d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake') } }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 60000) showLock() });
+
+/* ---------- offline + iOS install prompt ---------- */
+function netBanner() { let b = $('#netb'); if (navigator.onLine) { b?.remove(); return } if (!b) { b = document.createElement('div'); b.id = 'netb'; b.textContent = 'Offline — showing last saved data. Live prices resume when you reconnect.'; $('#app').insertBefore(b, $('#view')) } }
+addEventListener('online', netBanner); addEventListener('offline', netBanner);
+function installPrompt() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (!ios || standalone || window.Capacitor || LS.get('sai.noinstall', false)) return;
+  const b = document.createElement('div'); b.id = 'installb'; b.innerHTML = `<svg width="34" height="34"><use href="#crest"/></svg><div><b>Install Stock AI</b><br>Tap <span class="gold-t">Share</span> → <span class="gold-t">Add to Home Screen</span> for full-screen, offline use.</div><button data-noinstall aria-label="Dismiss">×</button>`; $('#app').appendChild(b);
+}
 const POLICY = `<h3 class="serif">Privacy policy</h3><div class="pol"><p><b>What this app stores.</b> Only on this device: your demo account (email, name, salted PBKDF2 password hash), your simulated paper portfolio, your watchlist and your privacy settings. Nothing is sent to us — there is no server.</p><p><b>What it fetches.</b> Public market data: Coinbase Exchange (crypto), a delayed stock-quote file from GitHub, and the TradingView chart widget. Those services see your IP address like any website would; TradingView may set its own cookies inside its chart.</p><p><b>No tracking.</b> No analytics, advertising IDs or fingerprinting. Membership/card form is a demo: card fields are never read, stored or sent.</p><p><b>Your controls.</b> Export your data, sign out, delete your account, or clear all data from Profile → Privacy. Deleting removes everything listed above.</p><p><b>Not financial advice.</b> Paper trading only. Prices may be delayed. Past or simulated results do not predict future returns.</p><p class="mut">Guardian Crest Ventures · demo build, not legal advice.</p></div>`;
 function memberSheet() {
   const T = [['Explorer', 'Free', 'Markets map, paper trading, watchlist'], ['Guardian', '$29 / mo', 'Alerts, deeper Stock AI scores'], ['Sovereign ◆ Diamond', '$99 / mo', 'Priority research, concierge review']];
@@ -152,17 +198,19 @@ function clearSheet() { const d = sheet(`<h3 class="serif">Clear all data</h3><d
 document.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('[data-sheet-x]')) return closeSheet();
+  const pk = t.closest('[data-pin]'); if (pk) return pinKey(pk.dataset.pin);
+  if (t.closest('[data-noinstall]')) { LS.set('sai.noinstall', true); return $('#installb')?.remove() }
   let x;
   if ((x = t.closest('[data-trade]')) && !x.disabled) return tradeSheet(SAI.M.cur, x.dataset.trade);
   if (t.closest('[data-goprof]')) { A().S.tab = 'prof'; $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === 'prof')); return A().render() }
   if ((x = t.closest('[data-authmode]'))) { authMode = x.dataset.authmode; return A().render(false) }
   if ((x = t.closest('[data-auth]'))) return authAct(x.dataset.auth);
   if ((x = t.closest('[data-pref]'))) { const p = prefs(); p[x.dataset.pref] = !p[x.dataset.pref]; LS.set('sai.prefs', p); applyPrefs(); return A().render(false) }
-  if ((x = t.closest('[data-sheet]'))) { const k = x.dataset.sheet; return k === 'member' ? memberSheet() : k === 'chpw' ? pwSheet() : k === 'delacct' ? delSheet() : k === 'clearall' ? clearSheet() : sheet(POLICY, 'tall') }
+  if ((x = t.closest('[data-sheet]'))) { const k = x.dataset.sheet; return k === 'edit' ? editSheet() : k === 'security' ? securitySheet() : k === 'member' ? memberSheet() : k === 'chpw' ? pwSheet() : k === 'delacct' ? delSheet() : k === 'clearall' ? clearSheet() : sheet(POLICY, 'tall') }
   if ((x = t.closest('[data-act2]'))) { const k = x.dataset.act2; if (k === 'signout') { LS.del('sai.session'); toast('Signed out'); A().render(false) } else if (k === 'export') exportData() }
 }, true);
 document.addEventListener('visibilitychange', () => { document.body.classList.toggle('covered', document.hidden && prefs().cover) });
 window.addEventListener('pagehide', () => { if (prefs().cover) document.body.classList.add('covered') }); window.addEventListener('pageshow', () => document.body.classList.remove('covered'));
 
-Object.assign(window.SAI, { portView, profView, afterTab() {} }); applyPrefs();
+Object.assign(window.SAI, { portView, profView, afterTab() {} }); applyPrefs(); showLock(); netBanner(); setTimeout(installPrompt, 2500);
 })();
