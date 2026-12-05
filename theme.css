@@ -1,32 +1,41 @@
+/* Guardian Crest Ventures typography (site uses Playfair Display headings + Source Sans body), bundled locally: no tracking, works offline. */
+@font-face{font-family:"Playfair Display";src:url(fonts/playfair-600.ttf) format("truetype");font-weight:400 700;font-display:swap}
+@font-face{font-family:"Source Sans 3";src:url(fonts/sourcesans-var.ttf) format("truetype");font-weight:200 900;font-display:swap}
 /* ===== THEME — change colours/fonts here only. Everything else reads these variables. ===== */
-/* Royal dark-blue luxury: deep navy grounds, silver-white type, soft champagne-gold accent. */
+/* Royal dark-blue luxury: deep navy grounds, metallic-silver type, soft champagne-gold accent. */
 :root{
-  --bg:#070b18;            /* page background: midnight navy */
-  --bg-2:#0c1428;          /* raised surfaces */
-  --card:rgba(16,28,58,.58);/* glass card fill */
-  --card-solid:#101c3a;
-  --line:rgba(196,214,255,.14);/* hairlines */
-  --line-strong:rgba(196,214,255,.32);
-  --gold:#c9a85c;          /* champagne-gold accent (sits cleanly on royal blue) */
+  --bg:#0A1636;            /* page background: dark royal navy (never black) */
+  --bg-hi:#0D1F4A;         /* gradient end */
+  --bg-2:#0D1F4A;          /* raised surfaces */
+  --card:rgba(30,52,110,.55);/* glass card fill */
+  --card-solid:#162d66;
+  --line:rgba(192,192,192,.16);/* hairlines */
+  --line-strong:rgba(192,192,192,.34);
+  --gold:#c9b27c;          /* champagne-gold accent (sits cleanly on royal blue) */
   --gold-hi:#efe1b4;       /* gold highlight / ice-silver gold */
   --gold-lo:#8a6f2e;       /* gold shadow */
   --ice:#b8c9ef;           /* ice-blue secondary accent */
-  --txt:#f4f7ff;           /* primary text: cool silver-white */
+  --txt:#d4d7dd;           /* primary text: soft metallic silver (no pure white anywhere) */
+  --silver:#c0c0c0;        /* metallic silver: borders, icons, dividers */
+  --silver-hi:#dfe2e8;
+  --silver-a:rgba(192,192,192,.05);
   --mut:#9aabd0;           /* secondary text */
   --dim:#6677a3;
   --up:#4fd18b;            /* gains */
   --down:#ef6a5e;          /* losses */
   --warn:#e8b04a;
-  --font-display:"Iowan Old Style","Palatino Linotype",Palatino,"Baskerville","Hoefler Text",Georgia,serif;
-  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  --font-display:"Playfair Display","Iowan Old Style","Palatino Linotype",Palatino,"Baskerville","Hoefler Text",Georgia,serif;
+  --font-ui:"Source Sans 3",-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
   --radius:20px;
   --glass-blur:blur(22px) saturate(160%);
+  --gold-btn:#e0b865;      /* Guardian Crest 'Explore Membership' button gold */
+  --facet:linear-gradient(135deg,rgba(223,226,232,.10) 0 18%,transparent 18% 36%,rgba(201,178,124,.10) 36% 54%,transparent 54% 72%,rgba(223,226,232,.07) 72% 100%); /* diamond-facet sheen */
   --ease:cubic-bezier(.22,1,.36,1);
   --gold-grad:linear-gradient(135deg,var(--gold-hi),var(--gold) 45%,var(--gold-lo));
   /* chart colours are read from here by app.js */
   --chart-line:#efe1b4;
   --chart-area-top:rgba(184,201,239,.38);
-  --chart-area-bottom:rgba(12,20,40,0);
+  --chart-area-bottom:rgba(13,31,74,0);
   --chart-grid:rgba(184,201,239,.08);
   --chart-cross:#efe1b4;
 }

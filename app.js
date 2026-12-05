@@ -2,7 +2,7 @@
 (() => {
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const S = { snap: null, live: {}, tab: 'home', watch: null, liveFail: 0, liveOK: false, chart: null, detailT: null };
+const S = { snap: null, live: {}, tab: 'map', watch: null, liveFail: 0, liveOK: false, chart: null, detailT: null };
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const usd = n => n == null ? '—' : '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -17,6 +17,7 @@ const lastBar = t => bars(t).at(-1);
 const prevClose = t => S.live[t]?.prev ?? bars(t).at(-2)?.[4];
 const price = t => S.live[t]?.price ?? lastBar(t)?.[4];
 const chg = t => { const p = price(t), q = prevClose(t); return p && q ? (p / q - 1) * 100 : null };
+const rrOf = p => (p.target - p.price) / (p.price - p.stop), rrOK = p => rrOf(p) >= 2;
 const pickOf = t => S.snap.picks.find(p => p.ticker === t);
 const openOf = t => S.snap.open_trades.find(p => p.ticker === t);
 const allTickers = () => Object.keys(S.snap.series);
@@ -38,16 +39,8 @@ async function loadSnap(quiet) {
     S.snap = j; return fresh;
   } catch (e) { if (!S.snap) throw e; if (!quiet) toast('Offline — showing saved data'); return false }
 }
-/* Free, key-less live quotes straight from the phone (Yahoo chart endpoint). If the browser blocks it (CORS) or
-   the network is down we silently stay on the bundled snapshot. */
-async function quote(t) {
-  const c = new AbortController(), to = setTimeout(() => c.abort(), 6000);
-  try {
-    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?interval=1d&range=5d`, { signal: c.signal });
-    const m = (await r.json()).chart.result[0].meta;
-    return { price: m.regularMarketPrice, prev: m.chartPreviousClose ?? m.previousClose, t: Date.now() };
-  } finally { clearTimeout(to) }
-}
+/* Stock quotes now come from market.js (server-side feed published by a GitHub Action: browsers can't call Yahoo, no CORS). */
+async function quote(t) { const q = window.SAI?.stockQuote(t); if (!q) throw 0; return { price: q.p, prev: q.pc, t: q.t * 1000 } }
 async function pollLive() {
   if (!S.snap || S.liveFail >= 3 && Date.now() - S.liveFailAt < 6e5) return setChip();
   const tk = new Set([...watchSet(), ...S.snap.picks.map(p => p.ticker), ...S.snap.open_trades.map(t => t.ticker), S.detailT].filter(Boolean));
@@ -58,6 +51,7 @@ async function pollLive() {
 }
 function setChip() {
   const c = $('#livechip'), open = marketOpen();
+  if (window.SAI?.chip) { const [k, txt] = window.SAI.chip(); c.className = 'chip ' + k; $('span', c).textContent = txt; return }
   c.className = 'chip ' + (S.liveOK ? 'live' : 'snap');
   $('span', c).textContent = S.liveOK ? (open ? 'Live' : 'Live · closed') : (open ? 'Snapshot' : 'Market closed');
 }
@@ -103,7 +97,9 @@ function item(t, i, sub) {
 }
 
 /* ---------- views ---------- */
-function stale() { const d = ageDays(); return d > 1 ? `<div class="stale rise">Picks snapshot is ${Math.floor(d)} days old (${when(S.snap.exported_at)}). Prices refresh live when the market is open; picks update when the Stock AI loop exports a new snapshot.</div>` : '' }
+function stale() {
+  const since = S.snap.picks[0]?.streak?.since, d = since ? (Date.now() - new Date(since)) / 864e5 : ageDays();
+  return d > 1 ? `<div class="stale rise">⚠ Stale picks: the Stock AI scanner last produced these picks ${Math.floor(d)} days ago (${when(since || S.snap.exported_at)}). Prices below are live/delayed; picks and scores are NOT current until the scanner runs again.</div>` : '' }
 function marketBanner() {
   const m = S.snap.market, on = m.above_50d;
   const a = m.index.slice(-90).map(x => x[1]), b = m.ma50.slice(-90).map(x => x[1]), mn = Math.min(...a, ...b), mx = Math.max(...a, ...b);
@@ -112,14 +108,16 @@ function marketBanner() {
   <svg width="64" height="40" viewBox="0 0 64 40"><path d="${path(b, 64, 40)}" fill="none" stroke="${css('--dim')}" stroke-width="1.5" stroke-dasharray="3 3"/><path d="${path(a, 64, 40)}" fill="none" stroke="${on ? css('--up') : css('--down')}" stroke-width="2"/></svg></div>`;
 }
 function homeView() {
-  const P = S.snap.picks, M = S.snap.metrics, top = P[0];
+  const P = S.snap.picks.filter(rrOK), FL = S.snap.picks.filter(p => !rrOK(p)), M = S.snap.metrics, top = P[0];
   let h = stale() + marketBanner();
   if (top) h += `<div class="card gold hero press rise" style="--i:1" data-open="${top.ticker}"><div class="row"><span class="eyebrow">Top pick today</span><span class="score">${top.score.toFixed(2)}</span></div>
     <div class="row" style="align-items:flex-end;margin-top:10px"><div><div class="tk">${top.ticker}</div><div class="px"><span data-px="${top.ticker}">${usd(price(top.ticker))}</span> <span data-chg="${top.ticker}" class="${cls(chg(top.ticker))}" style="font-size:14px">${pct(chg(top.ticker))}</span></div><div class="sub">${top.max_hold_days}-day max hold ${top.earnings ? '· earnings ' + top.earnings.date : ''}</div></div><div style="width:46%">${spark(top.ticker, 150, 64, 60)}</div></div>
     <div class="lv"><div><small>Stop</small><b class="down">${usd(top.stop)}</b></div><div><small>Target</small><b class="up">${usd(top.target)}</b></div><div><small>R : R</small><b>${((top.target - top.price) / (top.price - top.stop)).toFixed(2)}</b></div></div></div>`;
   h += `<div class="card rise" style="--i:2"><div class="ringwrap">${ring(M.win_rate, 'paper wins')}<div class="stats"><div><small>Closed</small><b>${M.trades_closed}</b></div><div><small>Open</small><b>${M.trades_open}</b></div><div><small>Return</small><b class="${cls(M.total_return_pct)}">${pct(M.total_return_pct, 1)}</b></div><div><small>Backtest</small><b class="gold-t">${M.backtest_win_rate ?? '—'}%</b></div></div></div>
     <div class="note">Paper results are a tiny sample (${M.trades_closed} closed). Backtest: ${esc(M.backtest_note || '')}.</div></div>`;
-  h += `<h2>Top picks <small>score = momentum + volume + news</small></h2>` + P.slice(top ? 1 : 0).map((p, i) => item(p.ticker, i + 3, `${p.reasons?.[0]?.split(' (')[0] || ''}`)).join('');
+  if (P.length > (top ? 1 : 0)) h += `<h2>Top picks <small>score = momentum + volume + news</small></h2>` + P.slice(top ? 1 : 0).map((p, i) => item(p.ticker, i + 3, `${p.reasons?.[0]?.split(' (')[0] || ''}`)).join('');
+  if (FL.length) h += `<h2>Flagged <small>fail the 2 : 1 reward-to-risk rule · not tradable</small></h2>` + FL.map((p, i) => item(p.ticker, i + 4, `⚑ R:R ${rrOf(p).toFixed(2)} (<2)`)).join('');
+  if (!top) h += `<div class="stale rise">No Stock AI pick currently passes the 2 : 1 reward-to-risk rule, so there is no top pick today.</div>`;
   if (S.snap.open_trades.length) h += `<h2>Open paper trades</h2>` + S.snap.open_trades.map((t, i) => item(t.ticker, i + 5, `Entry ${usd(t.entry)} · stop ${usd(t.stop)} · target ${usd(t.target)}`)).join('');
   return h + `<div class="disc">Paper trading only. This is not financial advice.</div>`;
 }
@@ -328,13 +326,13 @@ function openDetail(t) {
   d.onclick = e => { const m = e.target.closest('[data-mode]'), f = e.target.closest('[data-tf]'); if (m) { mode = m.dataset.mode; $$('[data-mode]', d).forEach(b => b.classList.toggle('on', b === m)); drawPrice(t, mode, tf, true); liveBar(t) } if (f) { tf = f.dataset.tf; $$('[data-tf]', d).forEach(b => b.classList.toggle('on', b === f)); if (S.chart) { S.chart.tf = tf; setRange(S.chart.chart, S.chart.nBars, TF[tf], true) } } };
   pollLive();
 }
-function closeDetail() { const d = $('#detail'); d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); S.detailT = null; setTimeout(() => { if (!S.detailT && S.chart) { S.chart.unbind?.(); S.chart.chart.remove(); S.chart = null } }, 500) }
+function closeDetail() { window.SAI?.closed(); const d = $('#detail'); d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); S.detailT = null; setTimeout(() => { if (!S.detailT && S.chart) { S.chart.unbind?.(); S.chart.chart.remove(); S.chart = null } }, 500) }
 
 /* ---------- shell ---------- */
 function render(anim = true) {
   const v = $('#view'); if (eqUnbind) { eqUnbind(); eqUnbind = null } if (eqChart) { eqChart.remove(); eqChart = null }
-  v.innerHTML = { home: homeView, watch: watchView, port: portView, about: aboutView }[S.tab]();
-  animateRings(v); if (S.tab === 'port') drawEquity('paper');
+  v.innerHTML = { home: homeView, map: () => SAI.mapView(), watch: () => SAI.watchView(), port: () => SAI.portView(portView), prof: () => SAI.profView(aboutView) }[S.tab]();
+  animateRings(v); if (S.tab === 'port') drawEquity('paper'); window.SAI?.after(S.tab);
   $$('.rise', v).forEach(e => { if (!anim) { e.style.opacity = 1; e.style.transform = 'none' } });
   setChip(); paintLive();
 }
@@ -348,14 +346,14 @@ async function refresh(manual) {
 }
 document.addEventListener('click', e => {
   const st = e.target.closest('[data-star]'); if (st) { e.stopPropagation(); const t = st.dataset.star, w = watchSet(); w.has(t) ? w.delete(t) : w.add(t); saveWatch(); tap(); if (S.detailT) { $$('#detail .star').forEach(b => { b.classList.toggle('on', w.has(t)); b.textContent = w.has(t) ? '★' : '☆' }) } else render(false); return }
-  const o = e.target.closest('[data-open]'); if (o) return openDetail(o.dataset.open);
+  const o = e.target.closest('[data-open]'); if (o) return window.SAI ? SAI.open(o.dataset.open) : openDetail(o.dataset.open);
   const tb = e.target.closest('#tabs button'); if (tb) { S.tab = tb.dataset.tab; $$('#tabs button').forEach(b => b.classList.toggle('on', b === tb)); $('#view').scrollTop = 0; tap(); return render() }
   const eq = e.target.closest('[data-eq]'); if (eq) { $$('[data-eq]').forEach(b => b.classList.toggle('on', b === eq)); drawEquity(eq.dataset.eq); return tap() }
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'close') closeDetail(); else if (a.dataset.act === 'refresh') refresh(true); else if (a.dataset.act === 'mkt') toast(`${S.snap.market.label}: ${S.snap.market.above_50d ? 'above' : 'below'} 50-day`);
   tap();
 });
-$('#livechip').onclick = () => { toast(S.liveOK ? 'Live quotes from the market feed' : 'Using bundled snapshot — live feed unavailable'); tap() };
+$('#livechip').onclick = () => { toast(window.SAI ? SAI.chipInfo() : 'Live feed'); tap() };
 // pull to refresh
 (() => { const v = $('#view'), p = $('#ptr'); let y0 = null, dy = 0;
   v.addEventListener('touchstart', e => { y0 = v.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0 }, { passive: true });
@@ -368,10 +366,10 @@ $('#detail').addEventListener('touchend', e => { if (sx != null && e.changedTouc
 (async () => {
   skeleton(); setChip();
   try { await loadSnap(true) } catch (e) { $('#view').innerHTML = '<div class="card">Could not load data. Open the app once while online.</div>'; return }
-  await new Promise(r => setTimeout(r, 450)); render();
+  await new Promise(r => setTimeout(r, 450)); window.SAIapp = { S, render, openDetail, closeDetail, price, chg, pickOf, openOf, watchSet, saveWatch, tap, toast, usd, pct, cls, esc, spark, item, when, marketOpen, paintLive, pollLive, setChip }; await SAI.init(); render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   pollLive();
-  setInterval(() => { if (document.hidden) return; if (marketOpen()) pollLive() }, 30000);
+  setInterval(() => { if (!document.hidden) pollLive() }, 15000);
   setInterval(async () => { if (document.hidden) return; if (await loadSnap(true) && !S.detailT) render(false) }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollLive() });
 })();
